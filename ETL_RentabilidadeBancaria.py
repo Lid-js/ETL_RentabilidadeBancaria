@@ -8,6 +8,7 @@ Roda as etapas em sequência:
     01_extract_raw_ifdata.py      -> RAW    (CSV brutos da API)
     02_transform_silver_ifdata.py -> SILVER (dimensões + fato em Parquet)
     03_build_gold_ifdata.py       -> GOLD   (base analítica com indicadores)
+    04_teste_continuidade.py      -> teste de continuidade das contas (qualidade/)
 
 Os argumentos de linha de comando são repassados à etapa de extração, ex.:
     python ETL_RentabilidadeBancaria.py --periodos 202412,202503
@@ -26,6 +27,7 @@ ETAPAS = [
     "01_extract_raw_ifdata.py",
     "02_transform_silver_ifdata.py",
     "03_build_gold_ifdata.py",
+    "04_teste_continuidade.py",
 ]
 
 

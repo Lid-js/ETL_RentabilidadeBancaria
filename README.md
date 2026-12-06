@@ -10,6 +10,7 @@ Pipeline que extrai os dados do IF.data (Banco Central do Brasil) e séries macr
 | `01_extract_raw_ifdata.py` | Baixa os relatórios e o cadastro do IF.data (camada raw) |
 | `02_transform_silver_ifdata.py` | Normaliza contas e instituições (camada silver), incluindo os conglomerados |
 | `03_build_gold_ifdata.py` | Monta a base analítica e os indicadores (camada gold) |
+| `04_teste_continuidade.py` | Testa a continuidade de cada conta de 2000 ao último trimestre, inclusive na troca do plano de contas de 2025 (veja abaixo) |
 | `ETL_RentabilidadeBancaria.py` | Orquestra as etapas |
 | `config.py` | Caminhos, contas e parâmetros |
 
@@ -55,6 +56,19 @@ A silver também gera `dim_instituicao_individual.parquet`, com o cadastro de ca
 | `DepTAT` | Depósitos totais / ativo total (estrutura de funding) |
 
 O painel também traz as séries macro trimestrais do SGS (IPCA, IGP-M, câmbio, desemprego, spread, inadimplência, crédito total, entre outras).
+
+## Teste de continuidade das contas
+
+O IF.data trocou o plano de contas em 2025 (Res. CMN 4.966): as contas 78xxx valem até 2024T4 e as 140xxx/141xxx a partir de 2025T1, e o `config.py` liga cada par ao mesmo rótulo canônico. O `04_teste_continuidade.py` verifica, para cada conta canônica e para os bancos da amostra (Tcb B1, B2 e B4):
+
+| Teste | O que verifica |
+|---|---|
+| T1 Código | Um único código por trimestre (o antigo até 2024T4, o novo depois), sem trimestre vazio nem sobreposição |
+| T2 Cobertura | Proporção de bancos com valor informado; alerta se cair mais de 10 p.p. de um trimestre para o outro |
+| T3 Nível | Para os mesmos bancos em t e t-1, razão entre as somas e mediana da variação individual das contas de saldo; alerta fora de 0,75–1,33 na soma ou acima de 25% na mediana |
+| T4 Acumulação | Mediana de \|jun/mar\| e \|dez/set\| das contas de resultado; perto de 2 confirma que o IF.data segue acumulando no semestre, como supõe a desacumulação da gold |
+
+Os resultados ficam em `dados/ifdata_output/qualidade/` (um CSV por teste e `continuidade_resumo.txt` com os alertas).
 
 ## Como rodar
 
