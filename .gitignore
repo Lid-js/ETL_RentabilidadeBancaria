@@ -1,0 +1,15 @@
+# Dados gerados pelo ETL (recriáveis rodando 00 a 03)
+dados/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+env/
+
+# Visual Studio
+.vs/
+*.user
+
+# Backups locais
+*_ORIGINAL.py
