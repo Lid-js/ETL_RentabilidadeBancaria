@@ -50,7 +50,7 @@ BASE_URL = "https://olinda.bcb.gov.br/olinda/servico/IFDATA/versao/v1/odata"
 CONCORRENTE = 5
 TIMEOUT_S = 180
 MAX_RETRIES = 6
-MAX_PAGES = 200
+MAX_PAGES = 1000  # teto de segurança: 1000 páginas x PAGE_SIZE linhas por relatório
 PAGE_SIZE = 1000
 DELAY_ENTRE_LOTES = 3
 

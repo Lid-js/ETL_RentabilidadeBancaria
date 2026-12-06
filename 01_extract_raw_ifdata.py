@@ -164,6 +164,14 @@ def _marcar_log(path, chave):
 # =============================================================================
 
 
+def _avisar_incompleto(rotulo, n):
+    """Extração interrompida (teto de páginas ou falha de rede): não grava o
+    arquivo nem marca o período como concluído, para ser baixado de novo."""
+    print(f"⚠ {rotulo}: extração incompleta ({n:,} linhas; teto de "
+          f"{MAX_PAGES} páginas ou falha na API). Arquivo não gravado; "
+          f"rode de novo para baixar este período.")
+
+
 def cadastro_path(periodo):
     return os.path.join(CADASTRO_DIR, f"cadastro_{periodo}.csv")
 
@@ -187,6 +195,7 @@ async def extrair_cadastro_periodo(session, sem, periodo, log_ok):
     registros = []
     skip = 0
     paginas = 0
+    completo = False
 
     while paginas < MAX_PAGES:
         url = (
@@ -198,7 +207,10 @@ async def extrair_cadastro_periodo(session, sem, periodo, log_ok):
         )
 
         data = await fetch(session, sem, url)
-        if not data or not data.get("value"):
+        if data is None:
+            break  # falha de rede depois das tentativas: extração incompleta
+        if not data.get("value"):
+            completo = True
             break
 
         lote = data["value"]
@@ -207,10 +219,15 @@ async def extrair_cadastro_periodo(session, sem, periodo, log_ok):
         registros.extend(lote)
 
         if len(lote) < PAGE_SIZE:
+            completo = True
             break
 
         skip += PAGE_SIZE
         paginas += 1
+
+    if registros and not completo:
+        _avisar_incompleto(f"cadastro {periodo}", len(registros))
+        return 0
 
     if registros:
         pd.DataFrame(registros).to_csv(destino, index=False, encoding="utf-8-sig")
@@ -236,6 +253,7 @@ async def extrair_periodo_relatorio(
     registros = []
     skip = 0
     paginas = 0
+    completo = False
 
     while paginas < MAX_PAGES:
         url = (
@@ -252,7 +270,10 @@ async def extrair_periodo_relatorio(
         )
 
         data = await fetch(session, sem, url)
-        if not data or not data.get("value"):
+        if data is None:
+            break  # falha de rede depois das tentativas: extração incompleta
+        if not data.get("value"):
+            completo = True
             break
 
         lote = data["value"]
@@ -262,10 +283,15 @@ async def extrair_periodo_relatorio(
         registros.extend(lote)
 
         if len(lote) < PAGE_SIZE:
+            completo = True
             break
 
         skip += PAGE_SIZE
         paginas += 1
+
+    if registros and not completo:
+        _avisar_incompleto(f"{relatorio_nome} {periodo}", len(registros))
+        return 0
 
     if registros:
         pd.DataFrame(registros).to_csv(destino, index=False, encoding="utf-8-sig")
