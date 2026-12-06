@@ -147,10 +147,10 @@ MAPA_CONTAS_NORMALIZADAS = [
     (140201, "ativo", "OPERACOES_CREDITO", "Operações de Crédito"),
     (78191,  "ativo", "OPERACOES_CREDITO", "Operações de Crédito"),
 
-    (140202, "ativo", "PROVISAO_CREDITO",
-     "Provisão para Créditos de Liquidação Duvidosa"),
-    (78192,  "ativo", "PROVISAO_CREDITO",
-     "Provisão para Créditos de Liquidação Duvidosa"),
+    (140202, "ativo", "PECLD",
+     "Perdas Estimadas com Créditos de Liquidação Duvidosa (PECLD)"),
+    (78192,  "ativo", "PECLD",
+     "Perdas Estimadas com Créditos de Liquidação Duvidosa (PECLD)"),
 ]
 
 # Colunas finais da base GOLD "wide" (uma coluna por ContaNormalizada)

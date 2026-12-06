@@ -43,7 +43,7 @@ A silver também gera `dim_instituicao_individual.parquet`, com o cadastro de ca
 | `PCap` | 1 se a instituição é de controle público (Tc = 1) |
 | `TJur` | Selic anualizada base 252 (SGS 4189) |
 | `PIB` | Variação real do PIB trimestral contra o mesmo trimestre do ano anterior (SGS 22099) |
-| `NRic` | Provisão para crédito (em módulo) / carteira de crédito |
+| `NRic` | PECLD, perdas estimadas com créditos de liquidação duvidosa (em módulo) / carteira de crédito |
 | `Liq` | (Disponibilidades + aplicações interfinanceiras) / ativo total |
 | `Tam` | ln(ativo total) |
 | `Efic` | Rendas de prestação de serviços / despesas de pessoal |

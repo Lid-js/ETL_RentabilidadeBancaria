@@ -291,8 +291,9 @@ def build_base_analitica_final(con):
                 TJur_val                                                   AS TJur,
                 PIB_val                                                    AS PIB,
 
-                -- Provisão vem negativa no IF.data (conta redutora): em módulo.
-                ABS(PROVISAO_CREDITO) / NULLIF(CARTEIRA_CREDITO, 0)        AS NRic,
+                -- PECLD (perdas estimadas com créditos de liquidação duvidosa) vem
+                -- negativa no IF.data (conta redutora do ativo): em módulo.
+                ABS(PECLD) / NULLIF(CARTEIRA_CREDITO, 0)                   AS NRic,
 
                 (DISPONIBILIDADES + APLICACOES_INTERFINANCEIRAS)
                     / NULLIF(ATIVO_TOTAL, 0)                                AS Liq,
