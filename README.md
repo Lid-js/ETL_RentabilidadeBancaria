@@ -39,7 +39,7 @@ A silver também gera `dim_instituicao_individual.parquet`, com o cadastro de ca
 |---|---|
 | `ROE` | Lucro líquido do trimestre × 4 / PL do trimestre anterior (variável dependente) |
 | `ROE_lag` | ROE do trimestre anterior |
-| `ROE_ano_aa` | ROE acumulado no ano, anualizado, sobre o PL médio do período (dashboard) |
+| `ROE_ano_aa` | ROE acumulado no ano, anualizado, sobre o PL médio do período |
 | `PCap` | 1 se a instituição é de controle público (Tc = 1) |
 | `TJur` | Selic anualizada base 252 (SGS 4189) |
 | `PIB` | Variação real do PIB trimestral contra o mesmo trimestre do ano anterior (SGS 22099) |
