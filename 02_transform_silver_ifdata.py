@@ -8,6 +8,7 @@ Lê os CSVs em ifdata_output/raw/{cadastro,valores}/ e produz, via DuckDB
 
     silver/dim_periodo.parquet
     silver/dim_instituicao.parquet
+    silver/dim_instituicao_individual.parquet
     silver/dim_conta.parquet
     silver/dim_conta_normalizada.parquet
     silver/fato_ifdata.parquet
@@ -66,36 +67,52 @@ def build_dim_periodo(con):
 def build_dim_instituicao(con):
     pattern = _glob(CADASTRO_DIR, "*.csv")
     destino = _glob(SILVER_DIR, "dim_instituicao.parquet")
+    destino_ind = _glob(SILVER_DIR, "dim_instituicao_individual.parquet")
 
     if not os.path.exists(CADASTRO_DIR) or not os.listdir(CADASTRO_DIR):
         print("  ⚠ dim_instituicao: nenhum CSV de cadastro encontrado, pulando.")
         return
 
-    # Instituições individuais (como antes) + uma linha por conglomerado
-    # financeiro (CodInst = CodConglomeradoFinanceiro), que herda Tc,
-    # SegmentoTb e Atividade da instituição líder (CnpjInstituicaoLider) no
-    # mesmo período. Sem isso, as linhas C00... da base (BB, Caixa, Banrisul,
-    # BRB, Banestes etc.) ficam com Tc nulo e PCap = 0 no 03_build_gold.
-    # Fallback: se o líder não estiver no cadastro do período, usa a moda do
-    # Tc dos membros do conglomerado.
+    cad_sql = f"""
+        SELECT
+            CodInst,
+            CAST(_AnoMes AS INTEGER)       AS AnoMes,
+            NomeInstituicao,
+            CodConglomeradoFinanceiro,
+            CnpjInstituicaoLider,
+            TRY_CAST(Tc AS INTEGER)        AS Tc,
+            Tcb,
+            SegmentoTb,
+            Atividade,
+            Sr,
+            Situacao
+        FROM read_csv_auto('{pattern}', union_by_name=true,
+                           ignore_errors=true, all_varchar=true)
+        WHERE CodInst IS NOT NULL AND TRIM(CodInst) <> ''
+    """
+
+    # Cadastro individual: todas as instituições por período, inclusive as
+    # que integram conglomerados (base para contagens por segmento iguais às
+    # publicadas pelo Banco Central e para ligar instituição -> conglomerado).
+    con.execute(f"""
+        COPY ( SELECT DISTINCT * FROM ( {cad_sql} ) )
+        TO '{destino_ind}' (FORMAT PARQUET)
+    """)
+
+    # Unidade de análise: instituições individuais/independentes + uma linha
+    # por conglomerado financeiro (CodInst = CodConglomeradoFinanceiro), que
+    # herda nome, Tc, Tcb, SegmentoTb, Atividade e Sr da instituição líder
+    # (CnpjInstituicaoLider) no mesmo período. Se a líder não estiver no
+    # cadastro do período, Tc, Tcb e SegmentoTb usam o valor mais frequente
+    # entre os membros do conglomerado.
     con.execute(f"""
         COPY (
-            WITH cad AS (
-                SELECT
-                    CodInst,
-                    CAST(_AnoMes AS INTEGER)       AS AnoMes,
-                    CodConglomeradoFinanceiro,
-                    CnpjInstituicaoLider,
-                    TRY_CAST(Tc AS INTEGER)        AS Tc,
-                    SegmentoTb,
-                    Atividade
-                FROM read_csv_auto('{pattern}', union_by_name=true,
-                                   ignore_errors=true, all_varchar=true)
-            ),
+            WITH cad AS ( {cad_sql} ),
             inst AS (
                 SELECT DISTINCT
-                    CodInst, AnoMes, CodConglomeradoFinanceiro,
-                    Tc, SegmentoTb, Atividade
+                    CodInst, AnoMes, NomeInstituicao, CodConglomeradoFinanceiro,
+                    CAST(NULL AS VARCHAR)          AS CnpjLider,
+                    Tc, Tcb, SegmentoTb, Atividade, Sr, Situacao
                 FROM cad
             ),
             membros AS (
@@ -103,7 +120,9 @@ def build_dim_instituicao(con):
                     CodConglomeradoFinanceiro,
                     AnoMes,
                     ANY_VALUE(CnpjInstituicaoLider) AS CnpjLider,
-                    MODE(Tc)                        AS TcModa
+                    MODE(Tc)                        AS TcModa,
+                    MODE(Tcb)                       AS TcbModa,
+                    MODE(SegmentoTb)                AS SegmentoModa
                 FROM cad
                 WHERE CodConglomeradoFinanceiro IS NOT NULL
                 GROUP BY CodConglomeradoFinanceiro, AnoMes
@@ -112,10 +131,15 @@ def build_dim_instituicao(con):
                 SELECT
                     m.CodConglomeradoFinanceiro       AS CodInst,
                     m.AnoMes,
+                    l.NomeInstituicao,
                     m.CodConglomeradoFinanceiro,
+                    m.CnpjLider,
                     COALESCE(l.Tc, m.TcModa)          AS Tc,
-                    l.SegmentoTb,
-                    l.Atividade
+                    COALESCE(l.Tcb, m.TcbModa)        AS Tcb,
+                    COALESCE(l.SegmentoTb, m.SegmentoModa) AS SegmentoTb,
+                    l.Atividade,
+                    l.Sr,
+                    l.Situacao
                 FROM membros m
                 LEFT JOIN cad l
                     ON l.CodInst = m.CnpjLider AND l.AnoMes = m.AnoMes
@@ -127,7 +151,9 @@ def build_dim_instituicao(con):
     """)
 
     n = con.execute(f"SELECT COUNT(*) FROM '{destino}'").fetchone()[0]
+    n_ind = con.execute(f"SELECT COUNT(*) FROM '{destino_ind}'").fetchone()[0]
     print(f"  ✓ dim_instituicao.parquet — {n:,} registros")
+    print(f"  ✓ dim_instituicao_individual.parquet — {n_ind:,} registros")
 
 
 # =============================================================================
@@ -231,9 +257,24 @@ def build_fato_ifdata(con):
         return
 
     query = " UNION ALL ".join(selects)
+
+    # A API devolve, em alguns períodos, registros com CodInst vazio. Sem
+    # código não há como identificar a instituição nem separar os valores de
+    # instituições distintas; esses registros são descartados e contados.
+    sem_codigo = con.execute(f"""
+        SELECT AnoMes, COUNT(*) FROM ( {query} )
+        WHERE CodInst IS NULL OR TRIM(CAST(CodInst AS VARCHAR)) = ''
+        GROUP BY AnoMes ORDER BY AnoMes
+    """).fetchall()
+    if sem_codigo:
+        total = sum(c for _, c in sem_codigo)
+        print(f"  ⚠ fato_ifdata: {total:,} registros sem CodInst descartados "
+              f"em {len(sem_codigo)} períodos")
+
     con.execute(f"""
         COPY (
             SELECT DISTINCT * FROM ( {query} )
+            WHERE CodInst IS NOT NULL AND TRIM(CAST(CodInst AS VARCHAR)) <> ''
             ORDER BY CodInst, AnoMes, Relatorio, Conta
         ) TO '{destino}' (FORMAT PARQUET)
     """)

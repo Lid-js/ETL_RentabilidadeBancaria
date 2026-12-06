@@ -9,6 +9,15 @@ Construção da camada GOLD do pipeline IFData - Banco Central do Brasil.
     gold/base_analitica.parquet        (uma coluna por conta normalizada)
     gold/base_analitica_final.parquet  (indicadores econômico-financeiros)
     gold/base_analitica_final.csv
+
+Unidade de análise: CodInst (conglomerado prudencial "C..." ou instituição
+independente). Quando uma instituição independente passa a liderar um
+conglomerado, o código muda (ex.: Caixa 00360305 -> C0051626). IdEntidade é o
+identificador persistente da entidade: liga o código individual do líder ao
+código do conglomerado, e as defasagens (PL_lag, desacumulação, ROE_lag) são
+calculadas por IdEntidade. Na troca de código, a ligação só é usada se o ativo
+total variar menos de LIMITE_QUEBRA_ATIVO; acima disso, a troca muda o
+perímetro da entidade e as defasagens daquele trimestre ficam nulas.
 """
 
 import os
@@ -18,6 +27,11 @@ import duckdb
 from config import (
     SILVER_DIR, GOLD_DIR, MACRO_PARQUET, MACRO_TRIM_PARQUET, COLUNAS_NORMALIZADAS,
 )
+
+
+# Variação máxima do ativo total na troca de código para tratar os dois códigos
+# como a mesma entidade nas defasagens (|ATIVO_t / ATIVO_t-1 - 1|).
+LIMITE_QUEBRA_ATIVO = 0.20
 
 
 def _p(dir_path, name):
@@ -73,14 +87,21 @@ def build_base_analitica(con):
                 FROM '{fato}' f
                 JOIN '{dim_conta_norm}' n
                     ON f.Conta = n.Conta AND f.Relatorio = n.Relatorio
+                WHERE f.CodInst IS NOT NULL
+                  AND TRIM(CAST(f.CodInst AS VARCHAR)) <> ''
                 GROUP BY f.CodInst, f.AnoMes
             )
             SELECT
                 base.*,
+                i.NomeInstituicao,
                 i.CodConglomeradoFinanceiro,
+                i.CnpjLider,
                 i.Tc,
+                i.Tcb,
                 i.SegmentoTb,
-                i.Atividade
+                i.Atividade,
+                i.Sr,
+                i.Situacao
                 {macro_select}
             FROM base
             LEFT JOIN '{dim_inst}' i
@@ -104,12 +125,14 @@ def _desacumula(col):
     """Contas de resultado (DRE) do IF.data vêm acumuladas no semestre:
     junho = jan-jun e dezembro = jul-dez. Devolve o valor do trimestre:
     jun - mar e dez - set, só quando o trimestre imediatamente anterior
-    existe para a mesma instituição; senão, NULL (evita tratar um semestre
-    como trimestre). Março e setembro já são trimestrais."""
+    existe para a mesma entidade (IdEntidade) e não houve quebra de perímetro
+    na troca de código; senão, NULL (evita tratar um semestre como
+    trimestre). Março e setembro já são trimestrais."""
     return f"""
         CASE
             WHEN b.AnoMes % 100 IN (6, 12) THEN
                 CASE WHEN LAG(b.AnoMes) OVER w_inst = b.AnoMes - 3
+                          AND NOT b.QuebraCodigo
                      THEN b.{col} - LAG(b.{col}) OVER w_inst
                 END
             ELSE b.{col}
@@ -154,21 +177,73 @@ def build_base_analitica_final(con):
 
     query = f"""
         WITH {macro_cte}
+        -- Identificador persistente de entidade -------------------------------
+        -- Conglomerado "C..." cuja instituição líder (CnpjLider = código
+        -- individual) aparece na base como independente em outros trimestres:
+        -- os dois códigos são a mesma entidade. Só liga quando a relação é
+        -- 1 para 1 e os dois códigos nunca coexistem no mesmo trimestre.
+        ind_codes AS (
+            SELECT DISTINCT CodInst FROM '{base}' WHERE CodInst NOT LIKE 'C%'
+        ),
+        lider AS (
+            SELECT CodInst, CnpjLider, COUNT(*) AS n
+            FROM '{base}'
+            WHERE CodInst LIKE 'C%'
+              AND CnpjLider IN (SELECT CodInst FROM ind_codes)
+            GROUP BY 1, 2
+        ),
+        lider1 AS (
+            SELECT CodInst, arg_max(CnpjLider, n) AS CnpjLider
+            FROM lider GROUP BY 1
+        ),
+        lider_u AS (
+            SELECT l.*
+            FROM lider1 l
+            WHERE l.CnpjLider IN (
+                    SELECT CnpjLider FROM lider1 GROUP BY 1 HAVING COUNT(*) = 1)
+              AND NOT EXISTS (
+                    SELECT 1 FROM '{base}' a JOIN '{base}' c
+                      ON a.AnoMes = c.AnoMes
+                    WHERE a.CodInst = l.CnpjLider AND c.CodInst = l.CodInst)
+        ),
+        ent AS (
+            SELECT
+                b.*,
+                COALESCE(lu.CnpjLider, b.CodInst) AS IdEntidade
+            FROM '{base}' b
+            LEFT JOIN lider_u lu ON b.CodInst = lu.CodInst
+        ),
+        ent2 AS (
+            SELECT
+                *,
+                COALESCE(LAG(CodInst) OVER w_e <> CodInst, FALSE) AS TrocaCodigo,
+                COALESCE(
+                    LAG(CodInst) OVER w_e <> CodInst
+                    AND (ATIVO_TOTAL IS NULL
+                         OR LAG(ATIVO_TOTAL) OVER w_e IS NULL
+                         OR ABS(ATIVO_TOTAL / NULLIF(LAG(ATIVO_TOTAL) OVER w_e, 0) - 1)
+                            >= {LIMITE_QUEBRA_ATIVO}),
+                    FALSE)                                         AS QuebraCodigo
+            FROM ent
+            WINDOW w_e AS (PARTITION BY IdEntidade ORDER BY AnoMes)
+        ),
         com_lag AS (
             SELECT
                 b.*,
                 {selic_expr}  AS TJur_val,
                 {pib_var_expr} AS PIB_val,
-                LAG(b.PATRIMONIO_LIQUIDO) OVER w_inst AS PL_lag,
+                CASE WHEN NOT b.QuebraCodigo
+                     THEN LAG(b.PATRIMONIO_LIQUIDO) OVER w_inst
+                END AS PL_lag,
                 -- Contas de resultado desacumuladas (valor do trimestre)
                 {_desacumula("LUCRO_LIQUIDO")}            AS LL_tri,
                 {_desacumula("RESULTADO_INTERMEDIACAO")}  AS RINT_tri,
                 {_desacumula("DESPESAS_PESSOAL")}         AS DPES_tri,
                 {_desacumula("DESPESAS_ADMINISTRATIVAS")} AS DADM_tri
-            FROM '{base}' b
+            FROM ent2 b
             {macro_join}
             {pib_join}
-            WINDOW w_inst AS (PARTITION BY b.CodInst ORDER BY b.AnoMes)
+            WINDOW w_inst AS (PARTITION BY b.IdEntidade ORDER BY b.AnoMes)
         ),
         com_ano AS (
             -- Acumulado no ano (YTD) do lucro trimestral desacumulado e PL médio
@@ -183,17 +258,23 @@ def build_base_analitica_final(con):
                 COUNT(PL_lag) OVER w_ano                              AS n_pl_ano
             FROM com_lag
             WINDOW w_ano AS (
-                PARTITION BY CodInst, AnoMes // 100 ORDER BY AnoMes
+                PARTITION BY IdEntidade, AnoMes // 100 ORDER BY AnoMes
                 ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
             )
         ),
         indicadores AS (
             SELECT
+                IdEntidade,
                 CodInst,
                 AnoMes,
+                NomeInstituicao,
+                TrocaCodigo,
+                QuebraCodigo,
                 Tc,
+                Tcb,
                 SegmentoTb,
                 Atividade,
+                Sr,
 
                 -- ROE: lucro do trimestre (desacumulado) anualizado (x4) sobre o
                 -- PL do trimestre anterior. Base do modelo econométrico.
@@ -232,13 +313,20 @@ def build_base_analitica_final(con):
             FROM com_ano
         )
         SELECT
+            IdEntidade,
             CodInst,
             AnoMes,
+            NomeInstituicao,
+            TrocaCodigo,
             Tc,
+            Tcb,
             SegmentoTb,
             Atividade,
+            Sr,
             ROE,
-            LAG(ROE) OVER (PARTITION BY CodInst ORDER BY AnoMes) AS ROE_lag,
+            CASE WHEN NOT QuebraCodigo
+                 THEN LAG(ROE) OVER (PARTITION BY IdEntidade ORDER BY AnoMes)
+            END                                                    AS ROE_lag,
             ROE_ano_aa,
             PCap,
             TJur,
@@ -253,7 +341,7 @@ def build_base_analitica_final(con):
             ALA,
             DOTAT
         FROM indicadores
-        ORDER BY CodInst, AnoMes
+        ORDER BY IdEntidade, AnoMes
     """
 
     # Painel: acrescenta as séries macro já agregadas no mesmo trimestre (AnoMes).
@@ -262,7 +350,7 @@ def build_base_analitica_final(con):
             SELECT p.*, mt.* EXCLUDE (AnoMes)
             FROM ( {query} ) p
             LEFT JOIN '{macro_trim}' mt ON p.AnoMes = mt.AnoMes
-            ORDER BY p.CodInst, p.AnoMes
+            ORDER BY p.IdEntidade, p.AnoMes
         """
     else:
         print("  ⚠ macro_bcb_trimestral.parquet não encontrado — "

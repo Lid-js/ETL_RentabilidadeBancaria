@@ -15,7 +15,25 @@ Pipeline que extrai os dados do IF.data (Banco Central do Brasil) e séries macr
 
 ## Indicadores da base analítica (gold/base_analitica_final)
 
-Painel trimestral por instituição (`CodInst` × `AnoMes`). Contas de resultado são desacumuladas do semestre antes do cálculo.
+Painel trimestral por entidade (`IdEntidade` × `AnoMes`). A unidade de análise é o conglomerado prudencial ou a instituição independente (`CodInst`). Contas de resultado são desacumuladas do semestre antes do cálculo. Registros do IF.data sem `CodInst` são descartados na silver.
+
+### Identificação
+
+| Variável | Definição |
+|---|---|
+| `IdEntidade` | Identificador persistente da entidade. Liga o código individual da instituição líder ao código do conglomerado quando ela passa a liderar um (ex.: Caixa 00360305 → C0051626) |
+| `CodInst` | Código do IF.data no trimestre |
+| `NomeInstituicao` | Nome no cadastro do trimestre (conglomerado herda o da líder) |
+| `TrocaCodigo` | 1 no trimestre em que o `CodInst` da entidade muda |
+| `Tc` | Tipo de controle: 1 público, 2 privado nacional, 3 estrangeiro (conglomerado herda da líder; sem líder, moda dos membros) |
+| `Tcb` | Tipo de consolidado bancário (B1, B2, B3S, B3C, B4, N1, N2, N4) |
+| `SegmentoTb`, `Atividade`, `Sr` | Segmento, atividade e segmento prudencial (S1 a S5) |
+
+As defasagens (`PL` anterior, desacumulação e `ROE_lag`) seguem o `IdEntidade`. Na troca de código, só atravessam a troca se o ativo total variar menos de 20% (`LIMITE_QUEBRA_ATIVO`); acima disso, a troca muda o perímetro e as defasagens daquele trimestre ficam nulas.
+
+A silver também gera `dim_instituicao_individual.parquet`, com o cadastro de cada instituição individual por trimestre (inclusive membros de conglomerados).
+
+### Indicadores
 
 | Variável | Definição |
 |---|---|
