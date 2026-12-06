@@ -64,8 +64,10 @@ HEADERS = {
     "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8",
 }
 
-# TipoInstituicao IFData: 1=Bancário, 2=Conglomerados Financeiros e Inst.
-# Independentes, 4=Cooperativas de Crédito. Ajuste conforme necessidade.
+# TipoInstituicao do IF.data: 1 = Conglomerados Prudenciais e Instituições
+# Independentes, 2 = Conglomerados Financeiros e Instituições Independentes,
+# 3 = Instituições Individuais. O pipeline usa o tipo 2. O tipo não separa
+# bancos de cooperativas: esse recorte é feito pela coluna Tcb do cadastro.
 TIPOS = {
     2: "Conglomerados_Financeiros_e_Inst_Independentes",
 }
