@@ -151,6 +151,10 @@ MAPA_CONTAS_NORMALIZADAS = [
      "Perdas Estimadas com Créditos de Liquidação Duvidosa (PECLD)"),
     (78192,  "ativo", "PECLD",
      "Perdas Estimadas com Créditos de Liquidação Duvidosa (PECLD)"),
+
+    # Passivo: depósitos totais (à vista, poupança, interfinanceiros, a prazo e outros).
+    (140228, "passivo", "DEPOSITOS_TOTAIS", "Depósitos Totais"),
+    (78287,  "passivo", "DEPOSITOS_TOTAIS", "Depósitos Totais"),
 ]
 
 # Colunas finais da base GOLD "wide" (uma coluna por ContaNormalizada)

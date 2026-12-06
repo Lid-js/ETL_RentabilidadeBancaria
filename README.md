@@ -52,6 +52,7 @@ A silver também gera `dim_instituicao_individual.parquet`, com o cadastro de ca
 | `Pand` | 1 entre 2020T1 e 2021T4 |
 | `ALA` | Ativo total / PL |
 | `DOTAT` | (Despesas de pessoal + administrativas do trimestre) / ativo total |
+| `DepTAT` | Depósitos totais / ativo total (estrutura de funding) |
 
 O painel também traz as séries macro trimestrais do SGS (IPCA, IGP-M, câmbio, desemprego, spread, inadimplência, crédito total, entre outras).
 

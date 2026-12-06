@@ -314,7 +314,11 @@ def build_base_analitica_final(con):
                 ATIVO_TOTAL / NULLIF(PATRIMONIO_LIQUIDO, 0)                  AS ALA,
 
                 (ABS(DPES_tri) + ABS(DADM_tri))
-                    / NULLIF(ATIVO_TOTAL, 0)                                 AS DOTAT
+                    / NULLIF(ATIVO_TOTAL, 0)                                 AS DOTAT,
+
+                -- Estrutura de funding (mix de captação): depósitos totais / ativo total
+                -- (Bernardelli, 2021; D'Oliveira, 2014).
+                DEPOSITOS_TOTAIS / NULLIF(ATIVO_TOTAL, 0)                    AS DepTAT
             FROM com_ano
         )
         SELECT
@@ -344,7 +348,8 @@ def build_base_analitica_final(con):
             MF,
             Pand,
             ALA,
-            DOTAT
+            DOTAT,
+            DepTAT
         FROM indicadores
         ORDER BY IdEntidade, AnoMes
     """
