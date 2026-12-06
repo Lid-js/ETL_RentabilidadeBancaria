@@ -31,17 +31,16 @@ DATA_FIM    = date.today().strftime("%d/%m/%Y")
 HEADERS     = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
 
 SERIES = {
-    # Obs.: os nomes das colunas abaixo foram mantidos por compatibilidade com o
-    # 03_build_gold_ifdata.py, mas as unidades refletem o que o SGS realmente devolve.
-    4385:  ("PIB_R$_mi_1995",         "US$ milhões (PIB mensal)"),
-    4380:  ("PIB_Acum12m_R$_mi_1995", "R$ milhões correntes (PIB mensal)"),
+    # Nomes das colunas descrevem a unidade que o SGS devolve.
+    4385:  ("PIB_Mensal_USD_mi",      "US$ milhões correntes (PIB mensal)"),
+    4380:  ("PIB_Mensal_RS_mi",       "R$ milhões correntes (PIB mensal)"),
     # PIB trimestral real (índice encadeado, base 1995=100, sem ajuste sazonal).
     # Vem com a data do 1º mês do trimestre (ex.: 01/04 = 2º trimestre).
     22099: ("PIB_Real_Idx",           "índice encadeado 1995=100 (PIB trimestral real)"),
     24369: ("Desemprego_Pct",          "% (PNAD)"),
     21859: ("Prod_Industrial_Idx",     "índice base 2012=100"),
     20783: ("Spread_Bancario_pp_aa",   "p.p. ao ano"),
-    4189:  ("Juros_Real_Pct_aa",       "% ao ano (Selic acumulada no mês anualizada, base 252)"),
+    4189:  ("Selic_aa_252",            "% ao ano (Selic nominal acumulada no mês, anualizada base 252)"),
     21082: ("Inadimplencia_Total_Pct", "% da carteira"),
     21083: ("Inadimplencia_PF_Pct",    "% da carteira"),
     21084: ("Inadimplencia_PJ_Pct",    "% da carteira"),
@@ -137,13 +136,13 @@ def construir_trimestral(macro):
                      THEN (EXP(SUM(LN(1 + Selic_Pct_mes / 100))) - 1) * 100 END  AS Selic_Trim_Pct,
                 MAX(CASE WHEN fim_trim AND n_selic_12m = 12 THEN selic_12m END)  AS Selic_12m_Pct,
 
-                CASE WHEN COUNT("PIB_Acum12m_R$_mi_1995") = 3
-                     THEN SUM("PIB_Acum12m_R$_mi_1995") END                      AS "PIB_Trim_R$_mi",
+                CASE WHEN COUNT(PIB_Mensal_RS_mi) = 3
+                     THEN SUM(PIB_Mensal_RS_mi) END                              AS "PIB_Trim_R$_mi",
                 MAX(PIB_Real_Idx)                                                AS PIB_Real_Idx,
 
                 AVG(Prod_Industrial_Idx)                                         AS Prod_Industrial_Idx_media,
 
-                MAX(CASE WHEN fim_trim THEN Juros_Real_Pct_aa END)               AS Selic_aa_252,
+                MAX(CASE WHEN fim_trim THEN Selic_aa_252 END)                    AS Selic_aa_252,
                 MAX(CASE WHEN fim_trim THEN Desemprego_Pct END)                  AS Desemprego_Pct,
                 MAX(CASE WHEN fim_trim THEN Spread_Bancario_pp_aa END)           AS Spread_Bancario_pp_aa,
                 MAX(CASE WHEN fim_trim THEN Inadimplencia_Total_Pct END)         AS Inadimplencia_Total_Pct,

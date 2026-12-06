@@ -66,13 +66,13 @@ def build_base_analitica(con):
             SELECT
                 CAST(EXTRACT(YEAR FROM data) * 100 + EXTRACT(MONTH FROM data)
                      AS INTEGER) AS AnoMes,
-                "PIB_Acum12m_R$_mi_1995",
+                PIB_Mensal_RS_mi,
                 Selic_Pct_aa
             FROM '{MACRO_PARQUET}'
             WHERE EXTRACT(MONTH FROM data) IN (3, 6, 9, 12)
         ) m ON base.AnoMes = m.AnoMes
         """
-        macro_select = ', m."PIB_Acum12m_R$_mi_1995", m.Selic_Pct_aa'
+        macro_select = ', m.PIB_Mensal_RS_mi, m.Selic_Pct_aa'
     else:
         print("  ⚠ Parquet macroeconômico não encontrado — "
               "base_analitica será gerada sem PIB/Selic.")
