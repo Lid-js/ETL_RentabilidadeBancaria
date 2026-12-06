@@ -291,7 +291,8 @@ def build_base_analitica_final(con):
                 TJur_val                                                   AS TJur,
                 PIB_val                                                    AS PIB,
 
-                PROVISAO_CREDITO / NULLIF(CARTEIRA_CREDITO, 0)             AS NRic,
+                -- Provisão vem negativa no IF.data (conta redutora): em módulo.
+                ABS(PROVISAO_CREDITO) / NULLIF(CARTEIRA_CREDITO, 0)        AS NRic,
 
                 (DISPONIBILIDADES + APLICACOES_INTERFINANCEIRAS)
                     / NULLIF(ATIVO_TOTAL, 0)                                AS Liq,
@@ -300,7 +301,10 @@ def build_base_analitica_final(con):
 
                 RENDAS_PRESTACAO_SERVICOS / NULLIF(ABS(DESPESAS_PESSOAL), 0) AS Efic,
 
-                IR_CSLL / NULLIF(RESULTADO_ANTES_TRIBUTACAO, 0)             AS CTrib,
+                -- IR/CSLL vem com sinal de despesa (negativo): troca o sinal para
+                -- a carga ficar positiva. Não usa módulo porque crédito tributário
+                -- (IR positivo) deve reduzir a carga, não aumentá-la.
+                (0 - IR_CSLL) / NULLIF(RESULTADO_ANTES_TRIBUTACAO, 0)       AS CTrib,
 
                 RINT_tri / NULLIF(ATIVO_TOTAL, 0)                           AS MF,
 

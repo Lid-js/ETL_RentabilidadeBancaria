@@ -43,11 +43,11 @@ A silver também gera `dim_instituicao_individual.parquet`, com o cadastro de ca
 | `PCap` | 1 se a instituição é de controle público (Tc = 1) |
 | `TJur` | Selic anualizada base 252 (SGS 4189) |
 | `PIB` | Variação real do PIB trimestral contra o mesmo trimestre do ano anterior (SGS 22099) |
-| `NRic` | Provisão para crédito / carteira de crédito |
+| `NRic` | Provisão para crédito (em módulo) / carteira de crédito |
 | `Liq` | (Disponibilidades + aplicações interfinanceiras) / ativo total |
 | `Tam` | ln(ativo total) |
 | `Efic` | Rendas de prestação de serviços / despesas de pessoal |
-| `CTrib` | IR e CSLL / resultado antes da tributação |
+| `CTrib` | IR e CSLL (sinal invertido, despesa positiva) / resultado antes da tributação |
 | `MF` | Resultado de intermediação financeira do trimestre / ativo total |
 | `Pand` | 1 entre 2020T1 e 2021T4 |
 | `ALA` | Ativo total / PL |
